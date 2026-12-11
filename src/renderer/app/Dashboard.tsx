@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowLeft, Clock, FilePlus2, FileSpreadsheet, FolderOpen, LifeBuoy, MoreHorizontal, Pin, PinOff, Save, SaveAll, Search, Star, Trash2, X, Info } from 'lucide-react'
+import { ArrowLeft, Clock, FilePlus2, FileSpreadsheet, FolderOpen, LifeBuoy, MoreHorizontal, Pin, PinOff, Save, SaveAll, Search, Star, Trash2, Vault, X, Info } from 'lucide-react'
 import { useApp, set } from '../state/store'
 import * as docs from '../state/documents'
 import type { RecentFile } from '@/shared/ipc-types'
@@ -221,6 +221,7 @@ export function Backstage() {
         <div className="my-2 h-px bg-border" />
         {item(<Save />, 'Save', () => runCommand('file.save'), 'file.save')}
         {item(<SaveAll />, 'Save as…', () => runCommand('file.saveAs'), 'file.saveAs')}
+        {item(<Vault />, 'Save a copy to Simple Vault', () => runCommand('file.vault'), 'file.vault')}
         <div className="my-2 h-px bg-border" />
         {item(<Info />, 'Compatibility report', () => runCommand('tools.compat'))}
         {item(<X />, 'Close workbook', () => runCommand('file.close'), 'file.close')}

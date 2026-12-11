@@ -6,6 +6,7 @@ import type { OpenedFile, RecentFile, Settings } from '../shared/ipc-types'
 import * as store from './store'
 import * as lo from './libreoffice'
 import { checkForUpdates, installIfRequested, scheduleUpdateCheck } from './updater'
+import { sendToVault } from './vault'
 import icon from '../../resources/icon.png?asset'
 
 const isMac = process.platform === 'darwin'
@@ -150,6 +151,7 @@ function buildMenu() {
         { type: 'separator' },
         { label: 'Save', click: send('file.save') },
         { label: 'Save As…', click: send('file.saveAs') },
+        { label: 'Save a Copy to Simple Vault', click: send('file.vault') },
         { label: 'Export PDF…', click: send('file.exportPdf') },
         { type: 'separator' },
         { label: 'Print…', click: send('file.print') },
@@ -208,6 +210,9 @@ function registerIpc() {
   })
 
   handle('files:read', async (_e, p: unknown) => readOpened(assertGranted(p)))
+
+  // Only a file this window has opened or saved.
+  handle('vault:send', (_e, p: unknown) => sendToVault(assertGranted(p)))
 
   handle('files:save-dialog', async (_e, defaultName: unknown, extensions: unknown) => {
     if (typeof defaultName !== 'string' || !Array.isArray(extensions) || !extensions.every((x) => typeof x === 'string' && /^[a-z0-9]{1,8}$/.test(x))) {

@@ -244,6 +244,20 @@ def({ id: 'file.new', label: 'New workbook', global: true, needsBook: false, run
 def({ id: 'file.open', label: 'Open…', global: true, needsBook: false, run: () => docs.openDialog() })
 def({ id: 'file.save', label: 'Save', global: true, run: () => docs.save() })
 def({ id: 'file.saveAs', label: 'Save as…', global: true, run: () => docs.save(undefined, { as: true }) })
+def({
+  id: 'file.vault',
+  label: 'Save a copy to Simple Vault',
+  global: true,
+  run: async () => {
+    // What is sent is the file on disk, so save first (which asks where, for a new workbook).
+    if (!(await docs.save())) return
+    const path = activeTab()?.path
+    if (!path) return
+    const sent = await window.simpleCell.sendToVault(path)
+    if (sent.ok) toast('Sent to Simple Vault', 'success')
+    else toast(sent.error, 'error')
+  }
+})
 def({ id: 'file.close', label: 'Close workbook', global: true, needsBook: false, run: () => (get().active !== HOME ? docs.closeTab(get().active) : undefined) })
 def({ id: 'file.home', label: 'Home', needsBook: false, global: true, run: () => set({ active: HOME, backstage: false }) })
 def({ id: 'file.backstage', label: 'File menu', run: () => set((s) => ({ backstage: !s.backstage })) })

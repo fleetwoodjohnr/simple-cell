@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 (2026-12-11)
+
+- File → Save a Copy to Simple Vault: saves the workbook, then hands it to Simple Vault, which adds it to a vault (unlocking it first if it is locked). The file on disk stays where it is.
+
 ## 0.2.3 (2026-11-17)
 
 - Fixed: bold and italic text use the font's real bold and italic faces when the font is installed (Calibri on Windows, for example). Each face named the regular font file, so bold was faked from the regular face, with regular letter widths.
