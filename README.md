@@ -66,6 +66,18 @@ if it is installed.
 All shortcuts: [docs/SHORTCUT_REFERENCE.md](docs/SHORTCUT_REFERENCE.md), or **Help → Shortcuts**
 in the app.
 
+## Where your data is
+
+Workbooks stay wherever you save them. Settings, the recent-files list and crash-recovery copies are in
+`~/.config/Simple Cell` (Linux), `%APPDATA%\Simple Cell` (Windows) or
+`~/Library/Application Support/Simple Cell` (macOS).
+
+## Troubleshooting
+
+- **Windows or macOS refuses to open it.** See [Install](#install).
+- **An .xls or .xlsb file will not open.** Those formats need [LibreOffice](https://www.libreoffice.org/) installed.
+- **It crashed with unsaved work.** Start it again and restore the recovery copy it offers.
+
 ## What it does
 
 - **A grid that keeps up.**
