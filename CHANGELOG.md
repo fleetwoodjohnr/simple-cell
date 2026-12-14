@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 (2026-12-13)
+
+- The README now covers how to use Simple Cell, not only what it does. The app itself is unchanged.
+
 ## 0.3.0 (2026-12-11)
 
 - File → Save a Copy to Simple Vault: saves the workbook, then hands it to Simple Vault, which adds it to a vault (unlocking it first if it is locked). The file on disk stays where it is.

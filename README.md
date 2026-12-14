@@ -4,7 +4,7 @@ A fast, private spreadsheet for Windows, macOS and Linux that opens and saves Ex
 
 ![Simple Cell: a sales table with data bars, a SUM formula and a column chart](docs/screenshots/main.png)
 
-> **Early development (0.2.3).** Simple Cell does **not** claim full Excel compatibility. What works, with the tests that prove it, is listed in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), and Excel compatibility is tracked feature by feature in [docs/EXCEL_COMPATIBILITY.md](docs/EXCEL_COMPATIBILITY.md).
+> **Early development (0.3.x).** Simple Cell does **not** claim full Excel compatibility. What works, with the tests that prove it, is listed in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), and Excel compatibility is tracked feature by feature in [docs/EXCEL_COMPATIBILITY.md](docs/EXCEL_COMPATIBILITY.md).
 
 ## Install
 
@@ -27,6 +27,44 @@ Download the file for your system from the [latest release](https://github.com/f
   ```
 
 **Updates.** Simple Cell checks for a new version at most once a day and asks before it downloads anything. Turn this off in **Settings ▸ Updates**. On macOS it opens the release page instead of updating itself.
+
+## Using Simple Cell
+
+### Getting started
+
+- **Start a workbook.** From the start screen choose a new workbook or a recent file, or press
+  <kbd>Ctrl</kbd>+<kbd>O</kbd> to open one. On a Mac use <kbd>⌘</kbd> for <kbd>Ctrl</kbd>.
+- **Enter data.** Click a cell and type; Enter moves down, Tab moves right, <kbd>F2</kbd> edits
+  the cell. Start with `=` for a formula, for example `=SUM(B2:E2)`.
+- **Find a command.** The ribbon tabs are File, Home, Insert, Page Layout, Formulas, Data,
+  View, Automate and Help. Or type its name in **Search commands** at the top, or press
+  <kbd>Alt</kbd> to see KeyTips.
+- **Sheets** are the tabs along the bottom; **+** adds one. The zoom slider is at the bottom right.
+
+### Common tasks
+
+| To | Do this |
+|---|---|
+| Make a table | Select the range, <kbd>Ctrl</kbd>+<kbd>T</kbd>. The **Table Design** tab sets its style and total row |
+| Sort or filter | Use the arrows in a table's header, or **Sort** on the Home tab (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> turns a filter on) |
+| Add a chart | Select the data, <kbd>Alt</kbd>+<kbd>F1</kbd>, or pick a type on **Insert** |
+| Summarise with a PivotTable | **Insert → PivotTable**, then place fields in Rows, Columns, Values and Filters |
+| Highlight cells by rule | **Home → Conditional** |
+| Freeze headings, change the view | **View** tab |
+| Restrict what can be typed | **Data** tab → data validation |
+| Print or make a PDF | <kbd>Ctrl</kbd>+<kbd>P</kbd>, or **File → Export PDF** |
+| Query data with SQL | **Automate → SQL** ([guide](docs/SQL.md)) |
+| Write or run a macro | **Automate**, or <kbd>Alt</kbd>+<kbd>F8</kbd> |
+
+### Saving
+
+<kbd>Ctrl</kbd>+<kbd>S</kbd> saves, <kbd>F12</kbd> saves as another format. AutoSave is on by
+default (every 30 seconds) and unsaved work is recovered after a crash. **File → Save a Copy to
+Simple Vault** also hands a copy to [Simple Vault](https://github.com/fleetwoodjohnr/simple-vault),
+if it is installed.
+
+All shortcuts: [docs/SHORTCUT_REFERENCE.md](docs/SHORTCUT_REFERENCE.md), or **Help → Shortcuts**
+in the app.
 
 ## What it does
 
