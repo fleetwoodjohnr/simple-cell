@@ -1,3 +1,4 @@
+import type { Area } from '../../engine/values'
 // XLSX / XLSM / XLTX writer. Regenerates the parts the model owns and writes every carried part back unchanged.
 import type { Sheet, Workbook, Cell, Table, DefinedName } from '../../model/workbook'
 import type { BorderSide, Style } from '../../model/styles'
@@ -79,7 +80,12 @@ class StyleWriter {
   dxf(r: CfRule): number | undefined {
     if (!r.dxf) return undefined
     if (r.carry?.dxfId !== undefined && r.carry.dxfKey === JSON.stringify(r.dxf) && r.carry.dxfId < this.dxfs.length) return r.carry.dxfId
-    const xml = dxfXml(r.dxf, (code) => this.numFmt(code))
+    return this.styleDxf(r.dxf)
+  }
+
+  styleDxf(style: Style, existing?: number): number {
+    if (existing !== undefined && existing < this.dxfs.length) return existing
+    const xml = dxfXml(style, (code) => this.numFmt(code))
     let i = this.dxfIdx.get(xml)
     if (i === undefined) {
       i = this.dxfs.length
@@ -322,7 +328,7 @@ export function writeXlsx(wb: Workbook, kind: XlsxKind = 'xlsx', defaultFont = {
         tp = `${dir}tables/table${tableFile}.xml`
         tableFile++
       }
-      files[tp] = bytes(tableXml(t, wb))
+      files[tp] = bytes(tableXml(t, styles))
       const id = sheetRid()
       sheetRels.push({ id, type: REL.table, target: relTarget(path, tp) })
       tableParts.push(`<tablePart r:id="${id}"/>`)
@@ -616,13 +622,24 @@ function workbookXml(wb: Workbook, carry: XlsxCarry | undefined, rids: string[],
   if (!bookViews) bookViews = `<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="28800" windowHeight="12300" activeTab="${wb.activeSheet}"/></bookViews>`
   else bookViews = bookViews.replace(/\sactiveTab="\d+"/, '').replace(/<(\w+:)?workbookView\b/, `$&${wb.activeSheet ? ` activeTab="${wb.activeSheet}"` : ''}`).replace(/\sfirstSheet="\d+"/, '')
   const sheets = wb.sheets.map((s, i) => `<sheet name="${esc(s.name)}" sheetId="${i + 1}"${s.hidden ? ` state="${s.hidden}"` : ''} r:id="${rids[i]}"/>`).join('')
-  // Excel keeps each sheet AutoFilter's range in a hidden name; regenerate them from the model.
-  const filterNames: DefinedName[] = wb.sheets.flatMap((s) => (s.autoFilter ? [{ name: '_xlnm._FilterDatabase', scope: s.id, text: `${quoteSheet(s.name)}!${areaName(s.autoFilter.area).replace(/([A-Z]+)(\d+)/g, '$$$1$$$2')}`, hidden: true }] : []))
-  const names = [...wb.names.filter((n) => n.name.toLowerCase() !== '_xlnm._filterdatabase'), ...filterNames]
+  const absolute = (area: Area) => `${quoteSheet(wb.sheetById(area.sheet)!.name)}!${areaName(area).replace(/([A-Z]+)(\d+)/g, '$$$1$$$2')}`
+  const filterNames: DefinedName[] = []
+  for (const sh of wb.sheets) {
+    const add = (name: string, text: string) => filterNames.push({ name, scope: sh.id, text, hidden: true })
+    const area = sh.autoFilter?.area ?? sh.advancedFilter?.list
+    if (area) add('_xlnm._FilterDatabase', absolute(area))
+    if (sh.advancedFilter?.criteria && wb.sheetById(sh.advancedFilter.criteria.sheet)) add('_xlnm.Criteria', absolute(sh.advancedFilter.criteria))
+    if (sh.advancedFilter?.unique) add('_simplecell.AdvancedUnique', 'TRUE')
+  }
+  const names = [...wb.names.filter((n) => {
+    const name = n.name.toLowerCase()
+    return name !== '_xlnm._filterdatabase' && name !== '_simplecell.advancedunique'
+      && !(name === '_xlnm.criteria' && wb.sheetById(n.scope ?? -1)?.advancedFilter)
+  }), ...filterNames]
     .map((n) => {
       const local = n.scope !== null ? wb.sheetIndex(n.scope) : -1
       if (n.scope !== null && local < 0) return ''
-      const txt = n.ast && !/^_xlnm\./i.test(n.name) ? printFormula(n.ast, { row: 0, col: 0, sheetName, fileNames: fname }) : n.text
+      const txt = n.ast && (!/^_xlnm\./i.test(n.name) || /^_xlnm\.(criteria|extract)$/i.test(n.name)) ? printFormula(n.ast, { row: 0, col: 0, sheetName, fileNames: fname }) : n.text
       return `<definedName name="${esc(n.name)}"${local >= 0 ? ` localSheetId="${local}"` : ''}${n.hidden ? ' hidden="1"' : ''}${n.comment ? ` comment="${esc(n.comment)}"` : ''}>${esc(txt)}</definedName>`
     })
     .join('')
@@ -653,7 +670,7 @@ function workbookXml(wb: Workbook, carry: XlsxCarry | undefined, rids: string[],
   )
 }
 
-function tableXml(t: Table, wb: Workbook): string {
+function tableXml(t: Table, styles: StyleWriter): string {
   const ref = areaName(t.area)
   const orig = (t.carry as { xml?: string; sig?: string } | undefined)?.xml
   // A table changed in Simple Cell is written afresh (its extension elements go); an unchanged one as it was.
@@ -661,12 +678,11 @@ function tableXml(t: Table, wb: Workbook): string {
     // Unchanged tables are written as they were; a moved or resized table gets its new range.
     return orig.replace(/(<(?:\w+:)?table\b[^>]*\sref=")[^"]*(")/, `$1${ref}$2`).replace(/(<(?:\w+:)?autoFilter\b[^>]*\sref=")[^"]*(")/, `$1${areaName({ ...t.area, r1: t.totalsRow ? t.area.r1 - 1 : t.area.r1 })}$2`)
   }
-  void wb
   const cols = t.columns.map((c, i) => `<tableColumn id="${i + 1}" name="${esc(c.name)}"${c.totalsFunction ? ` totalsRowFunction="${c.totalsFunction}"` : ''}${c.totalsLabel ? ` totalsRowLabel="${esc(c.totalsLabel)}"` : ''}${c.formula ? `><calculatedColumnFormula>${escText(c.formula)}</calculatedColumnFormula></tableColumn>` : '/>'}`)
   return (
     HEAD +
     `<table xmlns="${MAIN_NS}" id="${t.id}" name="${esc(t.name)}" displayName="${esc(t.displayName)}" ref="${ref}"${t.headerRow ? '' : ' headerRowCount="0"'}${t.totalsRow ? ' totalsRowCount="1"' : ''}>` +
-    (t.autoFilter !== false && t.headerRow ? `<autoFilter ref="${areaName({ ...t.area, r1: t.totalsRow ? t.area.r1 - 1 : t.area.r1 })}"${t.filter?.length ? `>${filterColumnsXml(t.filter)}</autoFilter>` : '/>'}` : '') +
+    (t.autoFilter !== false && t.headerRow ? `<autoFilter ref="${areaName({ ...t.area, r1: t.totalsRow ? t.area.r1 - 1 : t.area.r1 })}"${t.filter?.length ? `>${filterColumnsXml(t.filter, (style, id) => styles.styleDxf(style, id))}</autoFilter>` : '/>'}` : '') +
     `<tableColumns count="${cols.length}">${cols.join('')}</tableColumns>` +
     `<tableStyleInfo name="${esc(t.style ?? 'TableStyleMedium2')}" showFirstColumn="${t.showFirstColumn ? 1 : 0}" showLastColumn="${t.showLastColumn ? 1 : 0}" showRowStripes="${t.showRowStripes === false ? 0 : 1}" showColumnStripes="${t.showColumnStripes ? 1 : 0}"/>` +
     '</table>'
@@ -689,7 +705,11 @@ function sheetXml(
 ): { xml: string; dynamic: boolean } {
   const parts = new Map<string, string>(Object.entries(extra))
   // sheetPr
-  const [prAttrs, prRaw] = (sc?.sheetPr ?? '').split('\u0000')
+  const [storedAttrs, prRaw] = (sc?.sheetPr ?? '').split('\u0000')
+  const activeFilter = sh.advancedFilter || sh.autoFilter?.columns.length
+    || wb.tables.some((t) => t.sheet === sh.id && t.autoFilter !== false && t.filter?.length)
+  const keepFilterMode = sc?.elements.some((e) => e.name === 'autoFilter')
+  const prAttrs = keepFilterMode ? storedAttrs : [storedAttrs.replace(/(?:^| )filterMode="[^"]*"/g, '').trim(), activeFilter ? 'filterMode="1"' : ''].filter(Boolean).join(' ')
   const tab = sh.tabColor ? `<tabColor rgb="${rgb(sh.tabColor)}"/>` : ''
   // Fit to page lives in sheetPr/pageSetUpPr (after outlinePr).
   let prInner = (prRaw ?? '').replace(/<(?:\w+:)?pageSetUpPr\b[^>]*\/>/, '')
@@ -775,7 +795,7 @@ function sheetXml(
   }
   parts.set('sheetData', `<sheetData>${rowsXml.join('')}</sheetData>`)
   if (sh.merges.length) parts.set('mergeCells', `<mergeCells count="${sh.merges.length}">${sh.merges.map((m) => `<mergeCell ref="${areaName(m)}"/>`).join('')}</mergeCells>`)
-  if (sh.autoFilter) parts.set('autoFilter', autoFilterXml(sh.autoFilter))
+  if (sh.autoFilter) parts.set('autoFilter', autoFilterXml(sh.autoFilter, (style, id) => styles.styleDxf(style, id)))
   if (sh.scenarios) parts.set('scenarios', scenariosXml(sh.scenarios))
   if (sh.condFormats.length) parts.set('conditionalFormatting', condFormatsXml(sh.condFormats, (r) => styles.dxf(r), sheetName, fname))
   if (sh.validations.length) parts.set('dataValidations', validationsXml(sh.validations, sheetName, fname))

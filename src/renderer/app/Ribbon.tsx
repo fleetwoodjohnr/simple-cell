@@ -827,6 +827,7 @@ function DataTab() {
         <Cmd id="data.filter" label="Filter" text="Filter" icon={<Filter />} />
         <Cmd id="data.clearFilter" label="Clear filters" text="Clear" icon={<FilterX />} />
         <Cmd id="data.reapply" label="Reapply filters" text="Reapply" icon={<RefreshCw />} />
+        <Cmd id="data.advancedFilter" label="Advanced Filter" text="Advanced" icon={<Filter />} />
       </Group>
       <Sep />
       <Group label="Analysis">

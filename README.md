@@ -4,7 +4,7 @@ A fast, private spreadsheet for Windows, macOS and Linux that opens and saves Ex
 
 ![Simple Cell: a sales table with data bars, a SUM formula and a column chart](docs/screenshots/main.png)
 
-> **Early development (0.3.x).** Simple Cell does **not** claim full Excel compatibility. What works, with the tests that prove it, is listed in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), and Excel compatibility is tracked feature by feature in [docs/EXCEL_COMPATIBILITY.md](docs/EXCEL_COMPATIBILITY.md).
+> **Early development (0.4.x).** Simple Cell does **not** claim full Excel compatibility. What works, with the tests that prove it, is listed in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), and Excel compatibility is tracked feature by feature in [docs/EXCEL_COMPATIBILITY.md](docs/EXCEL_COMPATIBILITY.md).
 
 ## Install
 
@@ -46,7 +46,7 @@ Download the file for your system from the [latest release](https://github.com/f
 | To | Do this |
 |---|---|
 | Make a table | Select the range, <kbd>Ctrl</kbd>+<kbd>T</kbd>. The **Table Design** tab sets its style and total row |
-| Sort or filter | Use the arrows in a table's header, or **Sort** on the Home tab (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> turns a filter on) |
+| Sort or filter | Turn on **Data → Filter**, then open a column's header arrow to search and select values or apply a condition. Use **Data → Advanced** for a criteria range or to copy matching rows. |
 | Add a chart | Select the data, <kbd>Alt</kbd>+<kbd>F1</kbd>, or pick a type on **Insert** |
 | Summarise with a PivotTable | **Insert → PivotTable**, then place fields in Rows, Columns, Values and Filters |
 | Highlight cells by rule | **Home → Conditional** |
@@ -92,7 +92,7 @@ Workbooks stay wherever you save them. Settings, the recent-files list and crash
   - Format Painter and Paste Special.
   - **AutoFit row height and column width** (Home ▸ Format, or double-click a row or column border) sizes rows and columns to their contents.
 - **Conditional formatting.** Highlight rules, top/bottom rules, colour scales, data bars, icon sets and formula rules.
-- **Tables and filters.** Ctrl+T tables with styles and a total row; filters by value, condition or top N.
+- **Tables and filters.** Ctrl+T tables with styles and a total row. Filter ranges and tables by selected values, conditions, relative dates, ranks, colors, and icons.
 - **Charts and sparklines.**
   - Column, bar, line, area, pie, doughnut and scatter charts, created from a range with Alt+F1, then edited, printed, and saved in .xlsx files.
   - Line, column and win/loss sparklines.

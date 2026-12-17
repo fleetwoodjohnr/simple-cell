@@ -163,8 +163,12 @@ export function handleGridKey(e: React.KeyboardEvent<HTMLTextAreaElement>, c: A.
   const arrow = ARROWS[key]
   if (arrow) {
     e.preventDefault()
-    // Alt+Down opens the cell's validation dropdown.
-    if (e.altKey && key === 'ArrowDown' && !mod) return setView(c.tab, { listOpen: true })
+    // Alt+Down opens a filter header or the cell's validation dropdown.
+    if (e.altKey && key === 'ArrowDown' && !mod) {
+      const { r, c: col } = c.view.sel.active
+      const filter = c.book.sheetMeta(c.view.sheet)?.filters.find(({ area }) => area.r0 === r && col >= area.c0 && col <= area.c1)
+      return setView(c.tab, filter ? { filterMenu: { key: filter.key, col: col - filter.area.c0 } } : { listOpen: true })
+    }
     if (e.altKey) return
     if (mod) void A.jump(c, key === 'ArrowUp' ? 'up' : key === 'ArrowDown' ? 'down' : key === 'ArrowLeft' ? 'left' : 'right', e.shiftKey)
     else A.move(c, arrow[0], arrow[1], e.shiftKey)

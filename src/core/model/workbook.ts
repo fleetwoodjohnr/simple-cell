@@ -4,6 +4,7 @@ import type { Node } from '../engine/parser'
 import { StyleTable } from './styles'
 import type { CondFormat } from '../condfmt'
 import type { DataValidation } from '../validation'
+import type { AdvancedFilterState } from '../advanced-filter'
 import type { AutoFilter, FilterColumn } from '../filter'
 import { defaultPageSetup, type PageSetup } from '../print'
 import type { Chart } from '../charts'
@@ -98,6 +99,7 @@ export interface RowInfo {
   custom?: boolean
   /** Hidden by an AutoFilter (SUBTOTAL ignores filtered rows even with 1–11). */
   filtered?: boolean
+  hiddenBeforeFilter?: boolean
 }
 
 export interface Table {
@@ -164,6 +166,7 @@ export class Sheet {
   pageSetup: PageSetup = defaultPageSetup()
   /** The sheet's AutoFilter (Ctrl+Shift+L), separate from tables' filters. */
   autoFilter: AutoFilter | null = null
+  advancedFilter: AdvancedFilterState | null = null
   freeze = { rows: 0, cols: 0 }
   hidden: false | 'hidden' | 'veryHidden' = false
   tabColor: string | null = null

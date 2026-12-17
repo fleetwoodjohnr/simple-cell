@@ -16,6 +16,7 @@ import { areaName, colName, parseArea, parseCell } from '@/core/refs'
 import { guessHeader, currentRegion } from './commands'
 import { CfManageDialog, CfRuleDialog } from './CondFormat'
 import { ValidationAlert, ValidationDialog } from './Validation'
+import { AdvancedFilterDialog } from './AdvancedFilter'
 import { CreateTableDialog } from './Tables'
 import { LinkDialog, NoteDialog } from './Notes'
 import { PrintDialog } from './Print'
@@ -63,6 +64,8 @@ export function Dialogs() {
       return <CfManageDialog />
     case 'data-validation':
       return <ValidationDialog />
+    case 'advanced-filter':
+      return <AdvancedFilterDialog />
     case 'create-table':
       return <CreateTableDialog d={d} />
     case 'note':

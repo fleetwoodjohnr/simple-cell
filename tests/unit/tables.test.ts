@@ -84,7 +84,7 @@ describe('filters', () => {
   it('value checklist, blanks, custom conditions, top 10; SUBTOTAL ignores filtered rows', () => {
     const { h, s, hidden } = sales()
     h.toggleAutoFilter(s, parseArea('A1:C6', s)!)
-    expect(h.filterValues(s, 'sheet', 0)).toEqual({ values: ['East', 'North', 'West'], blanks: true, current: null })
+    expect(h.filterValues(s, 'sheet', 0)).toMatchObject({ values: ['East', 'North', 'West'], blanks: true, current: null, kind: 'text' })
     h.setFilter(s, 'sheet', 0, { values: ['east'] })
     expect(hidden()).toEqual([2, 4, 5])
     h.doc.input(s, 7, 2, '=SUBTOTAL(109,C2:C6)')

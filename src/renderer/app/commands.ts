@@ -475,12 +475,13 @@ def({ id: 'data.sortDesc', label: 'Sort Z to A', run: (c) => quickSort(needsSele
 def({ id: 'data.sort', label: 'Custom sort…', run: () => set({ dialog: { kind: 'sort' } }) })
 def({ id: 'data.table', label: 'Create table…', keywords: 'format as table ctrl+t list', run: () => void openCreateTable() })
 def({ id: 'data.filter', label: 'Filter (turn on or off)', keywords: 'autofilter', run: () => void toggleFilter() })
+def({ id: 'data.advancedFilter', label: 'Advanced Filter…', run: () => set({ dialog: { kind: 'advanced-filter' } }) })
 def({
   id: 'data.clearFilter',
   label: 'Clear filters',
   run: (c) => {
     const x = needsSelection(c)
-    for (const f of x.book.sheetMeta(x.view.sheet)?.filters ?? []) void A.edit(x, (b) => b.api.clearFilters(x.view.sheet, f.key))
+    void A.edit(x, (b) => b.api.clearSheetFilters(x.view.sheet))
   }
 })
 def({
@@ -488,7 +489,7 @@ def({
   label: 'Reapply filters',
   run: (c) => {
     const x = needsSelection(c)
-    for (const f of x.book.sheetMeta(x.view.sheet)?.filters ?? []) void A.edit(x, (b) => b.api.reapplyFilter(x.view.sheet, f.key))
+    void A.edit(x, (b) => b.api.reapplySheetFilters(x.view.sheet))
   }
 })
 def({

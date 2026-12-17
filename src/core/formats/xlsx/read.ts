@@ -5,7 +5,7 @@ import { Sheet, Workbook, type Cell, type Table } from '../../model/workbook'
 import type { BorderSide, Style } from '../../model/styles'
 import { parseFormula, type Node } from '../../engine/parser'
 import { CellError, ERROR_CODES, MAX_COLS, MAX_ROWS, type Scalar } from '../../engine/values'
-import { parseArea, parseCell } from '../../refs'
+import { parseArea, parseCell, parseSheetArea } from '../../refs'
 import { BUILTIN_FORMATS } from '../../numfmt/format'
 import { readZip, text } from '../zip'
 import { contentTypes, parseRels, REL, resolveTarget, type Rel } from '../opc'
@@ -363,7 +363,7 @@ export function readXlsx(bytes: Uint8Array): ImportResult & { carry: XlsxCarry }
     const rels = parseRels(files, p.path)
     for (const r of rels.filter((x) => x.type === REL.table)) {
       const tp = resolveTarget(p.path, r.target)
-      const t = readTable(text(files[tp]), p.sheet.id, wb.tables.length + 1)
+      const t = readTable(text(files[tp]), p.sheet.id, wb.tables.length + 1, styles.dxfs)
       if (t) {
         wb.tables.push(t)
         carry.tablePaths[t.name] = tp
@@ -420,7 +420,7 @@ function readSharedStrings(xml: string): { text: string; rich?: string }[] {
   return out
 }
 
-function readTable(xml: string, sheet: number, id: number): Table | null {
+function readTable(xml: string, sheet: number, id: number, dxfs: Style[]): Table | null {
   if (!xml) return null
   const doc = parseXml(xml)
   const t = doc.documentElement
@@ -450,7 +450,7 @@ function readTable(xml: string, sheet: number, id: number): Table | null {
     showFirstColumn: boolAttr(style, 'showFirstColumn'),
     showLastColumn: boolAttr(style, 'showLastColumn'),
     autoFilter: !!af,
-    filter: af ? readFilterColumns(af).columns : [],
+    filter: af ? readFilterColumns(af, dxfs).columns : [],
     carry: { xml }
   }
   ;(table.carry as Record<string, unknown>).sig = tableSig(table)
@@ -503,7 +503,7 @@ function readSheet(sh: Sheet, path: string, xml: string, ctx: SheetCtx) {
     return !sh.scenarios
   }).filter((e) => {
     if (e.name !== 'autoFilter') return true
-    sh.autoFilter = readAutoFilter(e.xml, sh.id)
+    sh.autoFilter = readAutoFilter(e.xml, sh.id, ctx.styles.dxfs)
     return !sh.autoFilter
   })
   // Page layout: modelled; the elements are regenerated.
@@ -649,8 +649,25 @@ function readSheet(sh: Sheet, path: string, xml: string, ctx: SheetCtx) {
       }
     } else if (e.name === 'sheetData') readSheetData(sh, e.xml, ctx)
   }
-  // Hidden rows from an AutoFilter count as filtered (SUBTOTAL ignores them).
-  if (sh.autoFilter || kinds.has('autoFilter')) for (const [r, ri] of sh.rowInfo) if (ri.hidden && (!sh.autoFilter || (r > sh.autoFilter.area.r0 && r <= sh.autoFilter.area.r1))) ri.filtered = true
+  const names = (name: string) => ctx.wb.names.find((n) => n.scope === sh.id && n.name.toLowerCase() === name)
+  const range = (name: string) => {
+    const n = names(name)
+    return n ? parseSheetArea(n.text, sh.id, (label) => ctx.wb.sheetByName(label)?.id) ?? undefined : undefined
+  }
+  const filterMode = /(?:^| )filterMode="(?:1|true)"/.test(sc.sheetPr ?? '')
+  const list = !sh.autoFilter && !kinds.has('autoFilter') && filterMode ? range('_xlnm._filterdatabase') : undefined
+  if (list?.sheet === sh.id) {
+    const excluded = [...sh.rowInfo].filter(([r, ri]) => ri.hidden && r > list.r0 && r <= list.r1).map(([r]) => r)
+    sh.advancedFilter = { list, criteria: range('_xlnm.criteria'), unique: !!names('_simplecell.advancedunique'), excluded }
+  }
+  const filteredRanges = ctx.wb.tables
+    .filter((t) => t.sheet === sh.id && t.filter?.length)
+    .map((t) => ({ ...t.area, r1: t.area.r1 - (t.totalsRow ? 1 : 0) }))
+  if (sh.autoFilter?.columns.length) filteredRanges.push(sh.autoFilter.area)
+  if (sh.advancedFilter) filteredRanges.push(sh.advancedFilter.list)
+  for (const [r, ri] of sh.rowInfo) {
+    if (ri.hidden && (kinds.has('autoFilter') || filteredRanges.some((area) => r > area.r0 && r <= area.r1))) ri.filtered = true
+  }
 }
 
 const ERR_SET = new Set<string>(ERROR_CODES)

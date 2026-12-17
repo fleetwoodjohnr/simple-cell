@@ -5,17 +5,18 @@ import { dataTableAt, recalcDataTables, removeTablesInTx } from './whatif'
 import { Engine } from './engine/engine'
 import './engine/functions'
 import { FormulaSyntaxError, parseFormula, printFormula, type Node } from './engine/parser'
-import { CellError, ERR, MAX_COLS, MAX_ROWS, isError, numberToText, setDateParser, type Area, type Scalar } from './engine/values'
+import { CellError, ERR, MAX_COLS, MAX_ROWS, isError, numberToText, parseNumber, setDateParser, type Area, type Scalar } from './engine/values'
 import { Sheet, Workbook, type Cell, type ColInfo, type DefinedName, type RowInfo } from './model/workbook'
 import type { Style } from './model/styles'
 import { adjustFormula, relocate, shiftArea, transposeRefs, type Shift } from './model/adjust'
-import { areaName, cellKey, cellName, colIndex, fromKey, parseArea, quoteSheet } from './refs'
+import { areaName, cellKey, cellName, colIndex, fromKey, intersect, parseArea, quoteSheet } from './refs'
 import { parseInput } from './input'
 import { formatValue, isDateFormat } from './numfmt/format'
 import { parseDateTime } from './numfmt/dates'
 import { CfEvaluator, newRuleId, type CfResult, type CfRule, type CondFormat } from './condfmt'
 import { alertFor, isValid, listItems, validationAt, type DataValidation, type DvAlert } from './validation'
-import { columnValues, hiddenRows, type AutoFilter, type FilterColumn } from './filter'
+import { advancedMatches, advancedOutput, type AdvancedFilterRequest } from './advanced-filter'
+import { columnKind, columnValues, hiddenRows, type AutoFilter, type FilterColumn } from './filter'
 import { tableCellStyle } from './tablestyle'
 import { learn, run as runProgram } from './flashfill'
 import { paginate, type PageSetup, type PrintJob } from './print'
@@ -1055,8 +1056,11 @@ export class Doc {
         if (show) {
           // Inner groups that are still collapsed stay hidden.
           const innerCollapsed = (cur.outline ?? 0) > level && this.insideCollapsed(map, i, level)
-          if (!innerCollapsed) tx.mapSet(map, i, cleanInfo({ ...cur, hidden: undefined }))
-        } else tx.mapSet(map, i, { ...cur, hidden: true })
+          if (!innerCollapsed) {
+            const filtered = axis === 'row' && (cur as RowInfo).filtered
+            tx.mapSet(map, i, cleanInfo({ ...cur, hidden: filtered || undefined, hiddenBeforeFilter: undefined }))
+          }
+        } else tx.mapSet(map, i, { ...cur, hidden: true, ...(axis === 'row' && (cur as RowInfo).filtered ? { hiddenBeforeFilter: true } : {}) })
       }
       const sum = map.get(to + 1) ?? {}
       tx.mapSet(map, to + 1, cleanInfo({ ...sum, collapsed: show ? undefined : true }))
@@ -1081,8 +1085,9 @@ export class Doc {
     return this.transact('Outline level', (tx) => {
       for (const [i, cur] of [...map]) {
         const l = cur.outline ?? 0
-        if (l >= level && l > 0) tx.mapSet(map, i, { ...cur, hidden: true, collapsed: undefined })
-        else if (l > 0 || cur.collapsed) tx.mapSet(map, i, cleanInfo({ ...cur, hidden: cur.hidden && !(cur as RowInfo).filtered && l > 0 ? undefined : cur.hidden, collapsed: undefined }))
+        const filtered = axis === 'row' && (cur as RowInfo).filtered
+        if (l >= level && l > 0) tx.mapSet(map, i, { ...cur, hidden: true, collapsed: undefined, ...(filtered ? { hiddenBeforeFilter: true } : {}) })
+        else if (l > 0 || cur.collapsed) tx.mapSet(map, i, cleanInfo({ ...cur, hidden: l > 0 ? filtered || undefined : cur.hidden, hiddenBeforeFilter: l > 0 ? undefined : (cur as RowInfo).hiddenBeforeFilter, collapsed: undefined }))
       }
       if (axis === 'row') tx.rowsShown = true
     })
@@ -1284,7 +1289,7 @@ export class Doc {
     // Inserted rows/columns take the formatting of the one before them (Excel's default "Format same as above").
     if (s.count > 0 && s.at > 0 && info.has(s.at - 1)) {
       const prev = info.get(s.at - 1)!
-      for (let i = 0; i < s.count; i++) afterInfo.set(s.at + i, { ...prev, hidden: false, outline: prev.outline })
+      for (let i = 0; i < s.count; i++) afterInfo.set(s.at + i, { ...prev, hidden: false, ...(isRow ? { filtered: undefined, hiddenBeforeFilter: undefined } : {}) })
     }
     const swapInfo = (m: Map<number, RowInfo | ColInfo>) => {
       info.clear()
@@ -1311,6 +1316,30 @@ export class Doc {
       if (t.sheet !== sh.id) continue
       const a = shiftArea(t.area, s)
       if (a) tx.prop(t, 'area', a)
+    }
+    if (sh.autoFilter) {
+      const af = sh.autoFilter
+      const area = shiftArea(af.area, s)
+      const columns = area && s.axis === 'col' ? af.columns.flatMap((fc) => {
+        const col = af.area.c0 + fc.col
+        const field = shiftArea({ ...af.area, c0: col, c1: col }, s)
+        return field ? [{ ...fc, col: field.c0 - area.c0 }] : []
+      }) : af.columns
+      tx.prop(sh, 'autoFilter', area ? { ...af, area, columns } : null)
+    }
+    for (const other of this.wb.sheets) {
+      const advanced = other.advancedFilter
+      if (!advanced) continue
+      const list = shiftArea(advanced.list, s)
+      const criteria = advanced.criteria ? shiftArea(advanced.criteria, s) ?? undefined : undefined
+      if (list === advanced.list && criteria === advanced.criteria) continue
+      const excluded = list && s.axis === 'row' && !s.span && s.sheet === list.sheet
+        ? advanced.excluded.flatMap((r) => {
+            const row = shiftArea({ ...advanced.list, r0: r, r1: r }, s)
+            return row && row.r0 > list.r0 ? [row.r0] : []
+          })
+        : advanced.excluded
+      tx.prop(other, 'advancedFilter', list ? { ...advanced, list, criteria, excluded } : null)
     }
     // Charts: series references follow (on every sheet), and charts on this sheet move with the cells under them.
     for (const o of this.wb.sheets) {
@@ -1508,6 +1537,10 @@ export class Doc {
         () => this.wb.sheets.splice(idx, 1),
         () => this.wb.sheets.splice(idx, 0, s)
       )
+      for (const other of this.wb.sheets) {
+        const advanced = other.advancedFilter
+        if (advanced?.criteria?.sheet === id) tx.prop(other, 'advancedFilter', { ...advanced, criteria: undefined })
+      }
       const names = this.wb.names.filter((n) => n.scope === id)
       if (names.length) tx.prop(this.wb, 'names', this.wb.names.filter((n) => n.scope !== id))
       const tables = this.wb.tables.filter((t) => t.sheet === id)
@@ -1583,7 +1616,10 @@ export class Doc {
           delete next.height
           delete (next as ColInfo).width
         }
-        if (!hidden) delete next.filtered
+        if (axis === 'row' && (cur as RowInfo).filtered) {
+          next.hiddenBeforeFilter = hidden || undefined
+          next.hidden = true
+        }
         tx.mapSet(map, i, cleanInfo(next))
       }
     })
@@ -1645,17 +1681,17 @@ export class Doc {
    */
   refilterTx(tx: Tx, sheet: number, extra: Area[] = []) {
     const sh = this.sheet(sheet)
-    const hide = new Set<number>()
+    const hide = new Set<number>(sh.advancedFilter?.excluded)
     const rows = new Set<number>()
     const filters = this.filtersOn(sheet).map((f) => this.filterOf(sheet, f.key)!.af)
-    for (const a of [...filters.map((f) => f.area), ...extra]) for (let r = a.r0 + 1; r <= a.r1; r++) rows.add(r)
-    for (const af of filters) for (const r of hiddenRows(this.wb, sh, af)) hide.add(r)
+    for (const a of [...filters.map((f) => f.area), ...extra, ...(sh.advancedFilter ? [sh.advancedFilter.list] : [])]) for (let r = a.r0 + 1; r <= a.r1; r++) rows.add(r)
+    for (const af of filters) for (const r of hiddenRows(this.wb, sh, af, (a) => this.condFormatsIn(sheet, a))) hide.add(r)
     tx.rowsShown = true
     for (const r of rows) {
       const cur = sh.rowInfo.get(r)
       if (hide.has(r)) {
-        if (!cur?.hidden || !cur.filtered) tx.mapSet(sh.rowInfo, r, { ...cur, hidden: true, filtered: true })
-      } else if (cur?.filtered) tx.mapSet(sh.rowInfo, r, cleanInfo({ ...cur, hidden: undefined, filtered: undefined }))
+        if (!cur?.filtered) tx.mapSet(sh.rowInfo, r, { ...cur, hidden: true, filtered: true, hiddenBeforeFilter: cur?.hidden || undefined })
+      } else if (cur?.filtered) tx.mapSet(sh.rowInfo, r, cleanInfo({ ...cur, hidden: cur.hiddenBeforeFilter, filtered: undefined, hiddenBeforeFilter: undefined }))
     }
   }
 
@@ -1663,6 +1699,19 @@ export class Doc {
   setFilter(sheet: number, key: string, col: number, fc: Omit<FilterColumn, 'col'> | null) {
     const f = this.filterOf(sheet, key)
     if (!f) throw new Error('There is no filter here.')
+    if (!Number.isInteger(col) || col < 0 || col > f.af.area.c1 - f.af.area.c0) throw new Error('Invalid filter column.')
+    if (fc?.custom) {
+      const sh = this.sheet(sheet)
+      const kind = fc.custom.kind ?? columnKind(this.wb, sh, f.af.area, f.af.area.c0 + col)
+      if (kind !== 'text') {
+        const conds = fc.custom.conds.map((condition) => {
+          const value = parseNumber(condition.val, kind === 'date' ? (s) => parseDateTime(s, this.wb.date1904) : undefined)
+          if (value === null || !Number.isFinite(value)) throw new Error(kind === 'date' ? 'Enter a valid date or time.' : 'Enter a valid number.')
+          return { ...condition, val: String(value) }
+        })
+        fc = { ...fc, custom: { ...fc.custom, kind, conds } }
+      }
+    }
     const columns = [...f.af.columns.filter((x) => x.col !== col), ...(fc ? [{ ...fc, col }] : [])].sort((a, b) => a.col - b.col)
     return this.transact(fc ? 'Filter' : 'Clear filter', (tx) => {
       if (f.table) tx.prop(f.table, 'filter', columns)
@@ -1677,6 +1726,75 @@ export class Doc {
     return this.transact('Clear filters', (tx) => {
       if (f.table) tx.prop(f.table, 'filter', [])
       else tx.prop(this.sheet(sheet), 'autoFilter', { ...f.af, columns: [] })
+      this.refilterTx(tx, sheet)
+    })
+  }
+
+  clearSheetFilters(sheet: number) {
+    const sh = this.sheet(sheet)
+    return this.transact('Clear filters', (tx) => {
+      const advanced = sh.advancedFilter
+      tx.prop(sh, 'advancedFilter', null)
+      if (sh.autoFilter?.columns.length) tx.prop(sh, 'autoFilter', { ...sh.autoFilter, columns: [] })
+      for (const f of this.filtersOn(sheet)) {
+        const table = this.filterOf(sheet, f.key)?.table
+        if (table?.filter?.length) tx.prop(table, 'filter', [])
+      }
+      this.refilterTx(tx, sheet, advanced ? [advanced.list] : [])
+    })
+  }
+
+  advancedFilter(request: AdvancedFilterRequest, overwrite = false) {
+    const { list, criteria, destination, unique } = request
+    const { records, excluded, output } = advancedMatches(this, request)
+    const source = this.sheet(list.sheet)
+    if (!destination) {
+      this.transact('Advanced filter', (tx) => {
+        const previous = source.advancedFilter?.list ?? source.autoFilter?.area
+        tx.prop(source, 'autoFilter', null)
+        tx.prop(source, 'advancedFilter', { list, criteria, unique, excluded })
+        this.refilterTx(tx, list.sheet, previous ? [previous] : [])
+      })
+      return null
+    }
+    const area = advancedOutput(request, records.length, output.length)
+    const target = this.sheet(area.sheet)
+    if (target.merges.some((m) => intersect(area, { ...m, sheet: area.sheet }))) throw new Error('The results overlap merged cells.')
+    let occupied = false
+    target.forEachIn(area, (r, c, cell) => {
+      const matchingHeader = r === area.r0 && String(cell.v ?? '').toLowerCase() === String(source.get(list.r0, output[c - area.c0])?.v ?? '').toLowerCase()
+      if (!matchingHeader && (cell.v !== null || cell.f || cell.spillOf !== undefined)) occupied = true
+    })
+    if (occupied && !overwrite) return area
+    this.transact('Copy advanced filter results', (tx) => {
+      const remember = (name: string, range: Area | undefined) => {
+        const names = this.wb.names.filter((n) => n.scope !== area.sheet || n.name.toLowerCase() !== name.toLowerCase())
+        if (range) {
+          const text = `${quoteSheet(this.sheet(range.sheet).name)}!${areaName(range).replace(/([A-Z]+)(\d+)/g, '$$$1$$$2')}`
+          names.push({ name, scope: area.sheet, text, ast: this.engine.parseAt(text, area.sheet, 0, 0), hidden: true })
+        }
+        tx.prop(this.wb, 'names', names)
+      }
+      remember('_xlnm.Extract', { ...destination, c1: area.c1 })
+      remember('_xlnm.Criteria', criteria)
+      for (const [i, row] of [list.r0, ...records].entries()) {
+        for (const [j, col] of output.entries()) {
+          const cell = source.get(row, col)
+          const fmt = this.styleAt(list.sheet, row, col).numFmt
+          const old = target.get(area.r0 + i, area.c0 + j)
+          const s = this.wb.styles.derive(old?.s, { numFmt: fmt })
+          tx.setCell(area.sheet, area.r0 + i, area.c0 + j, cell || s ? { v: cell?.v ?? null, s } : undefined)
+        }
+      }
+    })
+    return null
+  }
+
+  reapplySheetFilters(sheet: number) {
+    const sh = this.sheet(sheet)
+    const advanced = sh.advancedFilter
+    return this.transact('Reapply filters', (tx) => {
+      if (advanced) tx.prop(sh, 'advancedFilter', { ...advanced, excluded: advancedMatches(this, advanced).excluded })
       this.refilterTx(tx, sheet)
     })
   }
@@ -1696,7 +1814,12 @@ export class Doc {
         const area = sh.autoFilter.area
         tx.prop(sh, 'autoFilter', null)
         this.refilterTx(tx, sheet, [area])
-      } else if (area) tx.prop(sh, 'autoFilter', { area: { ...area, sheet }, columns: [] })
+      } else if (area) {
+        const advanced = sh.advancedFilter
+        tx.prop(sh, 'advancedFilter', null)
+        tx.prop(sh, 'autoFilter', { area: { ...area, sheet }, columns: [] })
+        if (advanced) this.refilterTx(tx, sheet, [advanced.list])
+      }
     })
   }
 
@@ -1704,7 +1827,25 @@ export class Doc {
   filterValues(sheet: number, key: string, col: number) {
     const f = this.filterOf(sheet, key)
     if (!f) return null
-    return { ...columnValues(this.wb, this.sheet(sheet), f.af, col), current: f.af.columns.find((x) => x.col === col) ?? null }
+    if (col < 0 || col > f.af.area.c1 - f.af.area.c0) return null
+    const sh = this.sheet(sheet)
+    const formats = sh.condFormats.length ? (a: Area) => this.condFormatsIn(sheet, a) : undefined
+    const excluded = new Set(sh.advancedFilter?.excluded)
+    for (const range of this.filtersOn(sheet)) {
+      const af = this.filterOf(sheet, range.key)!.af
+      const other = range.key === key ? { ...af, columns: af.columns.filter((fc) => fc.col !== col) } : af
+      for (const row of hiddenRows(this.wb, sh, other, formats)) excluded.add(row)
+    }
+    const current = f.af.columns.find((x) => x.col === col) ?? null
+    const choices = columnValues(this.wb, sh, f.af, col, excluded, formats)
+    let matching: { values: string[]; dates: ReturnType<typeof columnValues>['dates']; blanks: boolean } | undefined
+    if (current?.custom || current?.dynamic || current?.top10 || current?.visual) {
+      const blocked = hiddenRows(this.wb, sh, { ...f.af, columns: [current] }, formats)
+      for (const r of excluded) blocked.add(r)
+      const result = columnValues(this.wb, sh, f.af, col, blocked, undefined, choices.kind)
+      matching = { values: result.values, dates: result.dates, blanks: result.blanks }
+    }
+    return { ...choices, current, matching, date1904: this.wb.date1904 }
   }
 
   /** Filter ranges on a sheet, for drawing their header buttons. */
@@ -1748,7 +1889,11 @@ export class Doc {
       const t: Table = { id: Math.max(0, ...this.wb.tables.map((x) => x.id)) + 1, name: `Table${n}`, displayName: `Table${n}`, sheet, area: a, headerRow: true, totalsRow: false, columns: names.map((name) => ({ name })), style, showRowStripes: true, autoFilter: true, filter: [] }
       tx.prop(this.wb, 'tables', [...this.wb.tables, t])
       // A sheet AutoFilter over the same cells gives way to the table's.
-      if (sh.autoFilter && sh.autoFilter.area.r0 <= a.r1 && sh.autoFilter.area.r1 >= a.r0 && sh.autoFilter.area.c0 <= a.c1 && sh.autoFilter.area.c1 >= a.c0) tx.prop(sh, 'autoFilter', null)
+      if (sh.autoFilter && intersect(sh.autoFilter.area, a)) {
+        const previous = sh.autoFilter.area
+        tx.prop(sh, 'autoFilter', null)
+        this.refilterTx(tx, sheet, [previous])
+      }
       this.engine.tableChanged(t.name)
     })
   }

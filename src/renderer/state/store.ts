@@ -37,6 +37,7 @@ export type Dialog =
   | { kind: 'insert-function'; initial?: string }
   | { kind: 'format-cells'; tab?: string }
   | { kind: 'sort' }
+  | { kind: 'advanced-filter' }
   | { kind: 'cf-rule'; preset: CfPreset }
   | { kind: 'cf-manage' }
   | { kind: 'data-validation' }

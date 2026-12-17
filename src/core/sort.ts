@@ -1,6 +1,7 @@
 // Sorting a range by one or more columns (Data → Sort, and the AutoFilter sort buttons).
+import { visualAt, visualKey, type VisualFilter } from './filter'
 import type { Doc } from './doc'
-import { CellError, compareScalars, type Area, type Scalar } from './engine/values'
+import { CellError, compareScalars, MAX_COLS, type Area, type Scalar } from './engine/values'
 import type { Cell } from './model/workbook'
 
 export interface SortKey {
@@ -9,6 +10,7 @@ export interface SortKey {
   order: 1 | -1
   /** Custom list order, e.g. ["Low","Medium","High"]. */
   list?: string[]
+  visual?: VisualFilter
   by?: 'value' | 'fill' | 'fontColor'
 }
 
@@ -16,6 +18,7 @@ export function sortRange(doc: Doc, a: Area, keys: SortKey[], header: boolean, l
   const sh = doc.sheet(a.sheet)
   const r0 = a.r0 + (header && !leftToRight ? 1 : 0)
   const c0 = a.c0 + (header && leftToRight ? 1 : 0)
+  const formats = keys.some((k) => k.visual) ? doc.condFormatsIn(a.sheet, a) : undefined
   const lines: { idx: number; cells: (Cell | undefined)[]; keys: unknown[] }[] = []
   const count = leftToRight ? a.c1 - c0 + 1 : a.r1 - r0 + 1
   const width = leftToRight ? a.r1 - a.r0 + 1 : a.c1 - a.c0 + 1
@@ -23,7 +26,10 @@ export function sortRange(doc: Doc, a: Area, keys: SortKey[], header: boolean, l
     const cells: (Cell | undefined)[] = []
     for (let j = 0; j < width; j++) cells.push(leftToRight ? sh.get(a.r0 + j, c0 + i) : sh.get(r0 + i, a.c0 + j))
     const ks = keys.map((k) => {
-      const cell = leftToRight ? sh.get(k.index, c0 + i) : sh.get(r0 + i, k.index)
+      const r = leftToRight ? k.index : r0 + i
+      const c = leftToRight ? c0 + i : k.index
+      const cell = sh.get(r, c)
+      if (k.visual) return visualKey(visualAt(doc.wb, sh, r, c, k.visual.by, formats?.get(r * MAX_COLS + c))) === visualKey(k.visual) ? 0 : 1
       if (k.by === 'fill') return doc.wb.styles.get(cell?.s).fill ?? ''
       if (k.by === 'fontColor') return doc.wb.styles.get(cell?.s).color ?? ''
       return cell?.v ?? null
@@ -66,5 +72,9 @@ export function sortRange(doc: Doc, a: Area, keys: SortKey[], header: boolean, l
         tx.setCell(a.sheet, r, c, cell && cell.spillOf === undefined ? { ...cell } : cell?.f ? { ...cell } : cell ? { v: cell.v, s: cell.s } : undefined)
       }
     })
+    if (doc.filtersOn(a.sheet).some((f) => f.active.length)) {
+      doc.recalc()
+      doc.refilterTx(tx, a.sheet)
+    }
   })
 }

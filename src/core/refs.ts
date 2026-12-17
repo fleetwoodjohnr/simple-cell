@@ -55,6 +55,16 @@ export function parseArea(s: string, sheet = 0): Area | null {
   return { sheet, r0: Math.min(p.r, q.r), c0: Math.min(p.c, q.c), r1: Math.max(p.r, q.r), c1: Math.max(p.c, q.c) }
 }
 
+/** Resolve one A1 area with an optional quoted or unquoted worksheet name. */
+export function parseSheetArea(text: string, sheet: number, sheetId: (name: string) => number | undefined): Area | null {
+  const address = text.trim().replace(/^=/, '')
+  const bang = address.lastIndexOf('!')
+  if (bang < 0) return parseArea(address, sheet)
+  const name = address.slice(0, bang).replace(/^'|'$/g, '').replace(/''/g, "'")
+  const id = sheetId(name)
+  return id === undefined ? null : parseArea(address.slice(bang + 1), id)
+}
+
 export function areaName(a: Pick<Area, 'r0' | 'c0' | 'r1' | 'c1'>): string {
   if (a.r0 === 0 && a.r1 === MAX_ROWS - 1) return `${colName(a.c0)}:${colName(a.c1)}`
   if (a.c0 === 0 && a.c1 === MAX_COLS - 1) return `${a.r0 + 1}:${a.r1 + 1}`

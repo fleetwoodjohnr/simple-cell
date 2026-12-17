@@ -65,8 +65,7 @@ test('tables: Ctrl+T, total row, header filter menu, Ctrl+Shift+L', async () => 
     await expect(page.getByTestId('filter-button-A1')).toHaveAccessibleName(/filtered/)
     // A condition on another column.
     await page.getByTestId('filter-button-C1').click()
-    await menu.getByRole('button', { name: 'Condition', exact: true }).click()
-    await menu.getByLabel('Condition', { exact: true }).selectOption('greaterThan')
+    await menu.getByLabel('Number Filters', { exact: true }).selectOption('greaterThan')
     await menu.getByLabel('Condition value').fill('20')
     await menu.getByRole('button', { name: 'OK', exact: true }).click()
     await expect.poll(() => hiddenRows(page)).toEqual([1, 2, 4])
@@ -116,6 +115,89 @@ test('AutoFit leaves a filter header’s title clear of its button (bold table h
     await page.evaluate(() => (window as any).__sc.runCommand('fmt.autofitCols'))
     // Bold text plus the 19 px button: wider than the plain fit by more than the button alone.
     await expect.poll(async () => (await width(0)) ?? 0).toBeGreaterThan(plain + 19)
+  } finally {
+    await quit(app)
+  }
+})
+
+test('filter search adds new matches to an existing selection', async () => {
+  const { app, page } = await launch()
+  try {
+    await newWorkbook(page)
+    for (const [ref, value] of [['A1', 'Name'], ['A2', 'Ann'], ['A3', 'Bob'], ['A4', 'Cara']]) await typeCell(page, ref, value)
+    await goto(page, 'A1')
+    await page.keyboard.press(keyFor('data.filter'))
+    await page.getByTestId('filter-button-A1').click()
+    const menu = page.getByTestId('filter-menu')
+    await menu.getByLabel('(Select All)', { exact: true }).uncheck()
+    await menu.getByLabel('Ann', { exact: true }).check()
+    await menu.getByRole('button', { name: 'OK', exact: true }).click()
+    await expect.poll(() => hiddenRows(page)).toEqual([2, 3])
+    await page.getByTestId('filter-button-A1').click()
+    await menu.getByLabel('Search values').fill('bo')
+    await menu.getByLabel('Add current selection to filter').check()
+    await menu.getByLabel('Search values').press('Enter')
+    await expect.poll(() => hiddenRows(page)).toEqual([3])
+  } finally {
+    await quit(app)
+  }
+})
+
+test('Advanced Filter copies unique matching values and can filter in place', async () => {
+  const { app, page } = await launch()
+  try {
+    await newWorkbook(page)
+    for (const [ref, value] of [['A1', 'Item'], ['A2', 'Pens'], ['A3', 'Pens'], ['A4', 'Paper'], ['A5', 'Ink'], ['C1', 'Item'], ['C2', 'P']]) await typeCell(page, ref, value)
+    await goto(page, 'A1')
+    const open = async () => {
+      await page.evaluate(() => (window as any).__sc.runCommand('data.advancedFilter'))
+      return page.getByRole('dialog', { name: 'Advanced Filter' })
+    }
+    let dialog = await open()
+    await expect(dialog.getByLabel('List range')).toHaveValue('A1:A5')
+    await dialog.getByLabel('Criteria range').fill('C1:C2')
+    await dialog.getByLabel('Copy to another location').check()
+    await dialog.getByLabel('Copy to', { exact: true }).fill("'Sheet1'!E1")
+    await dialog.getByLabel('Unique records only').check()
+    await dialog.getByRole('button', { name: 'OK', exact: true }).click()
+    await expect.poll(() => cell(page, 'E3')).toBe('Paper')
+    expect(await cell(page, 'E2')).toBe('Pens')
+    expect(await hiddenRows(page)).toEqual([])
+    dialog = await open()
+    await expect(dialog.getByLabel('Criteria range')).toHaveValue('C1:C2')
+    await dialog.getByRole('button', { name: 'OK', exact: true }).click()
+    await expect.poll(() => hiddenRows(page)).toEqual([4])
+    await page.evaluate(() => (window as any).__sc.runCommand('data.clearFilter'))
+    await expect.poll(() => hiddenRows(page)).toEqual([])
+  } finally {
+    await quit(app)
+  }
+})
+
+test('date groups, bottom items, and Clear work from the filter menus', async () => {
+  const { app, page } = await launch()
+  try {
+    await newWorkbook(page)
+    for (const [ref, value] of [
+      ['A1', 'Date'], ['B1', 'Score'], ['A2', '1/2/2025'], ['B2', '30'], ['A3', '1/3/2025'], ['B3', '20'], ['A4', '1/2/2026'], ['B4', '5']
+    ]) await typeCell(page, ref, value)
+    await goto(page, 'A1')
+    await page.keyboard.press(keyFor('data.filter'))
+    const menu = page.getByTestId('filter-menu')
+    await page.getByTestId('filter-button-A1').click()
+    await expect(menu.getByLabel('Date Filters', { exact: true })).toBeVisible()
+    await menu.getByLabel('(Select All)', { exact: true }).uncheck()
+    await menu.getByLabel('2025', { exact: true }).check()
+    await menu.getByRole('button', { name: 'OK', exact: true }).click()
+    await expect.poll(() => hiddenRows(page)).toEqual([3])
+    await page.getByTestId('filter-button-B1').click()
+    await menu.getByLabel('Number Filters', { exact: true }).selectOption('rank')
+    await menu.getByLabel('Rank direction').selectOption('bottom')
+    await menu.getByLabel('Rank amount').fill('2')
+    await menu.getByRole('button', { name: 'OK', exact: true }).click()
+    await expect.poll(() => hiddenRows(page)).toEqual([1, 3])
+    await page.evaluate(() => (window as any).__sc.runCommand('data.clearFilter'))
+    await expect.poll(() => hiddenRows(page)).toEqual([])
   } finally {
     await quit(app)
   }

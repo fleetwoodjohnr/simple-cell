@@ -275,6 +275,15 @@ export function isDateFormat(code: string | undefined): boolean {
   return parse(code).some((s) => s.date)
 }
 
+/** Calendar formats can include a time; time and duration formats have no calendar day. */
+export function isCalendarFormat(code: string | undefined): boolean {
+  if (!code) return false
+  return parse(code).some(({ toks }) => {
+    const fields = toks.flatMap((token) => token.k === 'date' ? [token.v.toLowerCase()] : [])
+    return fields.some((field, i) => /^[ydeb]/.test(field) || (/^m/.test(field) && !/h/.test(fields[i - 1] ?? '') && !/^s/.test(fields[i + 1] ?? '')))
+  })
+}
+
 /** Format a cell value with a number format code (General when absent). */
 export function formatValue(v: Scalar, code: string | undefined, date1904 = false, width = 11): Formatted {
   if (v === null) return { text: '' }

@@ -1,6 +1,6 @@
 # Implementation status
 
-_Last updated: 2026-12-11 · Milestones M0–M5 and M7 complete (with the limits listed); M6 and M10 in progress; M8–M9 not started · version 0.3.0 · verified with automated tests on Linux; CI builds and runs the tests on Linux, Windows and macOS._
+_Last updated: 2026-12-16 · Milestones M0–M5 and M7 complete (with the limits listed); M6 and M10 in progress; M8–M9 not started · version 0.4.0 · verified with automated tests on Linux; CI builds and runs the tests on Linux, Windows and macOS._
 
 "Done" means implemented **and** covered by a passing automated test. A button existing in the UI does not count.
 
@@ -118,7 +118,8 @@ Details: [docs/FILE_FORMAT_SUPPORT.md](docs/FILE_FORMAT_SUPPORT.md).
 | Home ▸ Conditional menu with Excel's presets, rule dialog, formula rules, Manage Rules (reorder, delete), Clear Rules; undoable | e2e `condfmt` |
 | Conditional formats in XLSX read and written (dxf indexes kept, Excel 2010 data-bar links kept); LibreOffice reads them | unit `xlsx › conditional formatting…` |
 | Tables: Ctrl+T, 60 generated table styles, total row, Table Design tab (name, options, style gallery, convert to range); structured references; header edits rename columns | unit `tables` (6), e2e `tables` |
-| AutoFilter for tables and ranges: header buttons, value checklist with search, blanks, conditions, top N, sort, clear, reapply; SUBTOTAL follows row visibility; XLSX round trip with `_FilterDatabase` | unit `tables`, `xlsx › tables and filters…`; e2e `tables` |
+| AutoFilter for tables and ranges with a searchable checklist, grouped dates, text and numeric conditions, ranks, averages, relative dates, colors, and icons. SUBTOTAL follows row visibility. | unit `filtering`, `tables`, `xlsx › tables and filters…`; e2e `tables` |
+| Advanced Filter with criteria ranges, Boolean formulas, unique records, in-place filtering, and cross-sheet extracts | unit `filtering`; e2e `tables` |
 | Notes (Shift+F2, hover popup, red marker) and hyperlinks (Ctrl+K, link chip, open web/mail links, jump to places); follow structure edits; XLSX (comments + VML + hyperlinks) and ODS (annotations, text links) round trips | unit `notes` (3), e2e `notes` |
 | Insert/Delete Cells with a shift (Ctrl+Plus/Minus dialog; Excel's reference rules) | unit `engine › insert and delete cells`, e2e `core › insert and delete rows…` |
 | Paste Special (10 kinds, add/subtract/multiply/divide, skip blanks, transpose; Ctrl+Alt+V) and Format Painter (double-click keeps it on) | unit `engine › paste special`, e2e `editing` |

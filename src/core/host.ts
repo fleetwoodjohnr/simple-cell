@@ -4,6 +4,7 @@
 import { Doc, type CfSpec, type DvSpec, type GoToKind, type PasteSpecialOptions, type ViewCell } from './doc'
 import type { DvAlert } from './validation'
 import { CellError, numberToText } from './engine/values'
+import type { AdvancedFilterRequest } from './advanced-filter'
 import type { FilterColumn } from './filter'
 import type { Link } from './model/workbook'
 import type { PageSetup } from './print'
@@ -21,7 +22,7 @@ import { FormulaSyntaxError } from './engine/parser'
 import type { Style } from './model/styles'
 import { mean, sum, variance } from './engine/functions/helpers'
 import { navigate, type Dir } from './nav'
-import { cellKey, cellName, fromKey } from './refs'
+import { cellKey, cellName, fromKey, parseSheetArea } from './refs'
 import { snapshot, restore, type Snapshot } from './snapshot'
 import { importWorkbook, exportWorkbook, type FormatId } from './formats/registry'
 import { shiftXlsxCarry } from './formats/xlsx/shift'
@@ -562,6 +563,30 @@ export class Host {
   }
   reapplyFilter(sheet: number, key: string) {
     return this.run(() => this.doc.reapplyFilter(sheet, key))
+  }
+  advancedFilterSetup(sheet: number) {
+    const active = this.doc.sheet(sheet).advancedFilter
+    if (active) return { list: active.list, criteria: active.criteria, destination: undefined, unique: active.unique }
+    const wb = this.doc.wb
+    const named = (...names: string[]) => {
+      for (const name of names) {
+        const n = wb.findName(name, sheet)
+        const area = n && parseSheetArea(n.text, n.scope ?? sheet, (label) => wb.sheetByName(label)?.id)
+        if (area) return area
+      }
+    }
+    return { list: named('Database', '_xlnm.Database'), criteria: named('_xlnm.Criteria', 'Criteria'), destination: named('_xlnm.Extract', 'Extract'), unique: false }
+  }
+  advancedFilter(request: AdvancedFilterRequest, overwrite = false) {
+    let conflict: Area | null = null
+    const result = this.run(() => { conflict = this.doc.advancedFilter(request, overwrite) })
+    return { ...result, conflict }
+  }
+  clearSheetFilters(sheet: number) {
+    return this.run(() => this.doc.clearSheetFilters(sheet))
+  }
+  reapplySheetFilters(sheet: number) {
+    return this.run(() => this.doc.reapplySheetFilters(sheet))
   }
   filterValues(sheet: number, key: string, col: number) {
     return this.doc.filterValues(sheet, key, col)

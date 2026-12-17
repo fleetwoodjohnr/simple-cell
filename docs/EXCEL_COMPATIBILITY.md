@@ -89,8 +89,9 @@ This matrix tracks every area of Excel that Simple Cell aims to match. A feature
 | Table styles Light 1–21, Medium 1–28, Dark 1–11 from the theme colours; banded rows/columns, first/last column | 🟡 | Generated approximations of Excel's built-in styles; custom table styles from files show as Medium 2 |
 | Total row (Total label, SUBTOTAL 109 or 103) | ✅ | Per-column total functions are kept from files; choosing them in the UI is 📋 |
 | Rename, Filter Button on/off, Convert to Range (keeps the look; structured references become ranges) | ✅ | |
-| AutoFilter on tables and ranges (Ctrl+Shift+L): value checklist with search, blanks, conditions with wildcards, top N | ✅ | A row is hidden if any filter on the sheet hides it, as in Excel |
-| Sort A→Z / Z→A from the filter menu; Clear, Reapply | ✅ | |
+| AutoFilter on tables and ranges (Ctrl+Shift+L): searchable checklist, blanks, text/number/date conditions, ranks, averages, relative dates, colors and icons | ✅ | A row is hidden if any filter on the sheet hides it, as in Excel |
+| Sort by values, formatting, or icons from the filter menu; Clear, Reapply | ✅ | |
+| Data → Advanced Filter | ✅ | Criteria ranges, formulas, unique records, in-place filtering, and copying selected columns |
 | SUBTOTAL/AGGREGATE recalculate when rows are filtered, hidden or shown | ✅ | |
 | Filter by colour, by date groups (year/month), dynamic date filters | 🔒 | Kept from files and saved; not applied by Simple Cell |
 | Calculated columns, auto-expanding tables, slicers | 📋 | |

@@ -300,5 +300,5 @@ export async function discardRecovery(id: string) {
 }
 
 export function switchSheet(tab: string, sheet: number) {
-  setView(tab, (v) => (v.sheet === sheet ? {} : { sheet, editing: null, sel: { ranges: [{ r0: 0, c0: 0, r1: 0, c1: 0 }], active: { r: 0, c: 0 }, focus: { r: 0, c: 0 } } }))
+  setView(tab, (v) => (v.sheet === sheet ? {} : { sheet, editing: null, filterMenu: undefined, sel: { ranges: [{ r0: 0, c0: 0, r1: 0, c1: 0 }], active: { r: 0, c: 0 }, focus: { r: 0, c: 0 } } }))
 }

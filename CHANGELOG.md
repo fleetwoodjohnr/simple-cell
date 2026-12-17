@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 (2026-12-16)
+
+- Table and range filters now open with a searchable checklist. Select individual values, dates, or blanks, and add search results to an existing selection.
+- Filter by text, number, date, rank, average, fill color, font color, or conditional-format icon. Save the active filter criteria with your Excel workbook.
+- Use **Data → Advanced** to filter by a criteria range, combine conditions across columns, show unique records, or copy matching rows to another sheet.
+
 ## 0.3.1 (2026-12-13)
 
 - The README now covers how to use Simple Cell, not only what it does. The app itself is unchanged.
